@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="th">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EQ Quest AR - เกมวัดพลังใจวัยมัธยม</title>
+  <!-- Bootstrap 5 & SweetAlert2 -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <!-- MediaPipe Hands -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+  <style>
+    body {
+      font-family: 'Prompt', sans-serif;
+      background: linear-gradient(135deg, #1e1e2f 0%, #2a2a40 100%);
+      color: #fff;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .glass-card {
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 20px;
+      padding: 25px;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+    }
+
+    #game-container {
+      position: relative;
+      width: 100%;
+      max-width: 800px;
+      margin: 0 auto;
+      border-radius: 20px;
+      overflow: hidden;
+      border: 3px solid #00d2ff;
+    }
+
+    #webcam {
+      display: none;
+    }
+
+    #output_canvas {
+      width: 100%;
+      height: auto;
+      display: block;
+      transform: scaleX(-1);
+      /* Mirror effect */
+    }
+
+    .choice-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+      gap: 15px;
+      padding: 20px;
+      pointer-events: none;
+    }
+
+    .choice-box {
+      background: rgba(15, 23, 42, 0.75);
+      border: 2px solid rgba(255, 255, 255, 0.3);
+      border-radius: 15px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      transition: all 0.2s ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .choice-box.active {
+      border-color: #00ff88;
+      background: rgba(0, 255, 136, 0.25);
+      transform: scale(1.03);
+    }
+
+    .progress-fill {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      height: 8px;
+      background: #00ff88;
+      width: 0%;
+      transition: width 0.1s linear;
+    }
+
+    .question-banner {
+      background: rgba(0, 210, 255, 0.15);
+      border-left: 5px solid #00d2ff;
+      padding: 15px 20px;
+      border-radius: 10px;
+      margin-bottom: 15px;
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="container py-4">
+    <!-- Header -->
+    <div class="text-center mb-4">
+      <h2 class="fw-bold text-info">🧠 EQ QUEST AR</h2>
+      <p class="text-light opacity-75">ขยับมือชี้คำตอบผ่านกล้อง เพื่อค้นหาพลังความฉลาดทางอารมณ์ของคุณ!</p>
+    </div>
+
+    <!-- Step 1: Registration Form -->
+    <div id="setup-screen" class="row justify-content-center">
+      <div class="col-md-6">
+        <div class="glass-card">
+          <h4 class="mb-3 text-center">ลงทะเบียนผู้เล่น</h4>
+          <div class="mb-3">
+            <label class="form-label">ชื่อ - นามสกุล (หรือชื่อเล่น)</label>
+            <input type="text" id="playerName" class="form-control form-control-lg bg-dark text-white border-secondary"
+              placeholder="เช่น น้องต้นกล้า">
+          </div>
+          <div class="mb-3">
+            <label class="form-label">อายุ (ปี)</label>
+            <input type="number" id="playerAge" class="form-control form-control-lg bg-dark text-white border-secondary"
+              min="10" max="18" placeholder="เช่น 13">
+          </div>
+          <div class="mb-4">
+            <label class="form-label">อีเมล <span class="text-white-50 small">(ไม่บังคับ —
+                เว้นว่างเพื่อข้ามได้)</span></label>
+            <input type="email" id="playerEmail"
+              class="form-control form-control-lg bg-dark text-white border-secondary" placeholder="เช่น name@gmail.com"
+              autocomplete="email">
+            <div class="form-text text-white-50">หากกรอก ระบบจะส่งสรุปผลและคำแนะนำไปให้ทางอีเมลเมื่อเล่นจบ</div>
+          </div>
+          <button onclick="startGame()" class="btn btn-info btn-lg w-100 fw-bold text-dark">
+            เปิดกล้อง & เริ่มเล่นเกม 🚀
+          </button>
+          <div class="mt-3 text-center small text-warning">
+            *กรุณาอนุญาตให้เบราว์เซอร์เข้าถึงกล้อง (Webcam)
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 2: AR Camera Game Screen -->
+    <div id="game-screen" class="d-none">
+      <div class="row justify-content-center">
+        <div class="col-lg-9">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="badge bg-primary fs-6" id="question-counter">ข้อที่ 1 / 8</span>
+            <span class="text-warning small">💡 ยกมือค้างไว้ที่กรอบคำตอบ 1.5 วินาที เพื่อเลือก</span>
+          </div>
+
+          <div class="question-banner">
+            <h5 id="question-text" class="mb-0 fw-semibold">กำลังโหลดคำถาม...</h5>
+          </div>
+
+          <div id="game-container">
+            <video id="webcam" autoplay playsinline></video>
+            <canvas id="output_canvas" width="800" height="500"></canvas>
+
+            <div class="choice-overlay">
+              <div class="choice-box" id="box-0">
+                <span class="badge bg-info text-dark mb-1">A</span>
+                <div class="choice-text fw-medium" id="text-0">ตัวเลือก 1</div>
+                <div class="progress-fill" id="prog-0"></div>
+              </div>
+              <div class="choice-box" id="box-1">
+                <span class="badge bg-info text-dark mb-1">B</span>
+                <div class="choice-text fw-medium" id="text-1">ตัวเลือก 2</div>
+                <div class="progress-fill" id="prog-1"></div>
+              </div>
+              <div class="choice-box" id="box-2">
+                <span class="badge bg-info text-dark mb-1">C</span>
+                <div class="choice-text fw-medium" id="text-2">ตัวเลือก 3</div>
+                <div class="progress-fill" id="prog-2"></div>
+              </div>
+              <div class="choice-box" id="box-3">
+                <span class="badge bg-info text-dark mb-1">D</span>
+                <div class="choice-text fw-medium" id="text-3">ตัวเลือก 4</div>
+                <div class="progress-fill" id="prog-3"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Fallback สำหรับเครื่องที่ไม่มีกล้องหรือมือไม่ติด -->
+          <div class="text-center mt-3">
+            <small class="text-muted">หากกล้องไม่ตรวจจับมือ สามารถคลิกที่ปุ่มด้านล่างแทนได้:</small><br>
+            <div class="btn-group mt-1">
+              <button class="btn btn-sm btn-outline-light" onclick="selectAnswer(0)">เลือก A</button>
+              <button class="btn btn-sm btn-outline-light" onclick="selectAnswer(1)">เลือก B</button>
+              <button class="btn btn-sm btn-outline-light" onclick="selectAnswer(2)">เลือก C</button>
+              <button class="btn btn-sm btn-outline-light" onclick="selectAnswer(3)">เลือก D</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 3: Result & AI Analysis Screen -->
+    <div id="result-screen" class="d-none">
+      <div class="row justify-content-center">
+        <div class="col-lg-8">
+          <div class="glass-card">
+            <div class="text-center mb-4">
+              <h3 class="fw-bold text-success">🎉 วิเคราะห์ผล EQ เรียบร้อยแล้ว!</h3>
+              <p id="player-summary" class="fs-5 text-info"></p>
+            </div>
+
+            <div class="row text-center mb-4 g-2">
+              <div class="col-3">
+                <div class="p-2 rounded bg-dark border border-secondary">
+                  <small class="text-white d-block">เข้าใจตนเอง</small>
+                  <strong class="fs-4 text-warning" id="score-awareness">0</strong>/10
+                </div>
+              </div>
+              <div class="col-3">
+                <div class="p-2 rounded bg-dark border border-secondary">
+                  <small class="text-white d-block">คุมอารมณ์</small>
+                  <strong class="fs-4 text-info" id="score-regulation">0</strong>/10
+                </div>
+              </div>
+              <div class="col-3">
+                <div class="p-2 rounded bg-dark border border-secondary">
+                  <small class="text-white d-block">เห็นใจผู้อื่น</small>
+                  <strong class="fs-4 text-success" id="score-empathy">0</strong>/10
+                </div>
+              </div>
+              <div class="col-3">
+                <div class="p-2 rounded bg-dark border border-secondary">
+                  <small class="text-white d-block">การเข้าสังคม</small>
+                  <strong class="fs-4 text-primary" id="score-social">0</strong>/10
+                </div>
+              </div>
+            </div>
+
+            <div class="p-4 rounded bg-dark border border-info mb-4">
+              <h5 class="text-info fw-bold mb-3">🤖 คำแนะนำจากพี่ AI Coach</h5>
+              <div id="ai-feedback-content" style="white-space: pre-line; line-height: 1.7;">
+                กำลังให้ AI วิเคราะห์ข้อมูลของน้อง...
+              </div>
+            </div>
+
+            <div class="d-flex justify-content-between align-items-center">
+              <span id="save-status" class="badge bg-secondary">กำลังบันทึกข้อมูลลงระบบ...</span>
+              <button onclick="location.reload()" class="btn btn-outline-info">เล่นใหม่อีกครั้ง</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // 🔧 ตั้งค่าสำหรับผู้พัฒนา (Developer Config)
+    // ==========================================
+    const GROQ_API_KEY = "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"; // ใส่ API Key ของ Groq (ขึ้นต้นด้วย gsk_...)
+    const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwA7De6fpYBic14Cm0DUt8vJUrAK-_ncl6U_dep6JbCn7CZZbYpPtDuJAWkGWQb2pTV/exec"; // ใส่ URL จาก Apps Script
+
+    // ==========================================
+    // 📚 ชุดคำถาม EQ สำหรับนักเรียน ม.ต้น (4 ด้าน)
+    // ==========================================
+    const questions = [
+      {
+        category: "awareness", // การตระหนักรู้ในตนเอง
+        q: "1. วันนี้คะแนนสอบออกมาน้อยกว่าที่ตั้งใจไว้มาก น้องจะรู้สึกและทำอย่างไรเป็นอย่างแรก?",
+        choices: [
+          { text: "ยอมรับว่าเสียใจ ลองดูว่าพลาดตรงไหนเพื่อแก้ตัวใหม่", score: 5 },
+          { text: "หงุดหงิด โทษว่าข้อสอบยากเกินไป", score: 2 },
+          { text: "เฉยๆ ช่างมัน ไม่อยากคิดมาก", score: 3 },
+          { text: "รู้สึกว่าตัวเองไม่เก่ง ไม่อยากเรียนวิชานี้แล้ว", score: 1 }
+        ]
+      },
+      {
+        category: "awareness",
+        q: "2. เวลาที่น้องกำลังโกรธเพื่อนมากๆ น้องรู้ตัวไหมว่าอาการทางร่างกายเป็นอย่างไร?",
+        choices: [
+          { text: "รู้ตัวทันที เช่น ใจเต้นเร็ว หน้าตึง และพยายามตั้งสติ", score: 5 },
+          { text: "มารู้ตัวอีกทีตอนเผลอตะคอกหรือทำหน้าบึ้งใส่เพื่อนไปแล้ว", score: 3 },
+          { text: "ไม่ทันสังเกต รู้แค่ว่าไม่พอใจ", score: 2 },
+          { text: "เก็บเงียบไว้คนเดียวจนปวดหัวหรือร้องไห้ทีหลัง", score: 2 }
+        ]
+      },
+      {
+        category: "regulation", // การควบคุมอารมณ์
+        q: "3. เพื่อนโพสต์แซวรูปหลุดของน้องในกลุ่มแชทห้องจนคนอื่นขำกัน น้องจะทำอย่างไร?",
+        choices: [
+          { text: "หายใจลึกๆ แล้วทักแชทส่วนตัวบอกเพื่อนว่าไม่โอเคให้ลบออก", score: 5 },
+          { text: "ขำกลบเกลื่อนไปกับเพื่อน ทั้งที่ในใจแอบนอยด์", score: 3 },
+          { text: "เอารูปหลุดของเพื่อนคนนั้นมาโพสต์เอาคืนบ้าง", score: 1 },
+          { text: "ด่ากราดในกลุ่มแชทแล้วกดออกจากกลุ่มทันที", score: 1 }
+        ]
+      },
+      {
+        category: "regulation",
+        q: "4. เมื่อต้องทำงานกลุ่ม แต่เพื่อนในกลุ่มไม่ยอมช่วยงานเลย ใกล้ถึงวันส่งแล้ว น้องจะทำอย่างไร?",
+        choices: [
+          { text: "ทักคุยกับเพื่อนตรงๆ แบ่งหน้าที่ย่อยๆ ที่เพื่อนพอทำได้", score: 5 },
+          { text: "บ่นในใจแล้วรีบปั่นคนเดียวให้เสร็จๆ ไป", score: 3 },
+          { text: "ปล่อยจอย ไม่ทำเหมือนกัน รอตกพร้อมกัน", score: 1 },
+          { text: "ไปฟ้องครูทันทีโดยไม่คุยกับเพื่อนก่อน", score: 2 }
+        ]
+      },
+      {
+        category: "empathy", // การเข้าใจและเห็นใจผู้อื่น
+        q: "5. เห็นเพื่อนสนิทนั่งซึมเงียบๆ ไม่ร่าเริงเหมือนทุกวัน น้องจะทำอย่างไร?",
+        choices: [
+          { text: "เดินเข้าไปนั่งข้างๆ ถามไถ่เบาๆ ว่ามีเรื่องไม่สบายใจไหม", score: 5 },
+          { text: "ปล่อยให้เพื่อนอยู่คนเดียวไปก่อน เดี๋ยวดีขึ้นเอง", score: 3 },
+          { text: "ชวนคุยเรื่องตลกเสียงดังเพื่อให้เพื่อนหายเศร้า", score: 3 },
+          { text: "ไม่ทันสังเกต เพราะมัวแต่เล่นเกมหรือคุยกับคนอื่น", score: 1 }
+        ]
+      },
+      {
+        category: "empathy",
+        q: "6. เพื่อนใหม่เพิ่งย้ายเข้ามาเรียนกลางเทอมและยังไม่มีกลุ่มเพื่อน น้องจะทำอย่างไร?",
+        choices: [
+          { text: "เข้าไปทักทาย แนะนำตัว และชวนไปกินข้าวด้วยกัน", score: 5 },
+          { text: "ยิ้มให้เวลาสบตากัน แต่ไม่กล้าเข้าไปคุยก่อน", score: 3 },
+          { text: "รอดูนิสัยไปก่อนว่าเข้ากับกลุ่มเราได้ไหม", score: 2 },
+          { text: "เฉยๆ เพราะเราก็มีกลุ่มเพื่อนสนิทอยู่แล้ว", score: 1 }
+        ]
+      },
+      {
+        category: "social", // ทักษะทางสังคม
+        q: "7. ในการประชุมงานห้อง ความคิดเห็นของน้องไม่ตรงกับหัวหน้าห้อง น้องจะแสดงออกอย่างไร?",
+        choices: [
+          { text: "ยกมือเสนอเหตุผลของตัวเองอย่างสุภาพ และรับฟังเสียงส่วนใหญ่", score: 5 },
+          { text: "เงียบไว้ ไม่พูดดีกว่า เดี๋ยวมีปัญหากัน", score: 3 },
+          { text: "พูดแทรกขึ้นมาทันทีว่าความคิดนั้นไม่เวิร์ค", score: 1 },
+          { text: "แอบซุบซิบกับเพื่อนข้างๆ ว่าไม่เห็นด้วย", score: 2 }
+        ]
+      },
+      {
+        category: "social",
+        q: "8. หากน้องเผลอพูดจาแรงๆ ใส่เพื่อนโดยไม่ได้ตั้งใจ จนเพื่อนหน้าเสีย น้องจะทำอย่างไร?",
+        choices: [
+          { text: "รีบขอโทษเพื่อนทันที และบอกว่าไม่ได้ตั้งใจให้เสียความรู้สึก", score: 5 },
+          { text: "ทำเนียนชวนคุยเรื่องอื่น เพื่อเปลี่ยนบรรยากาศ", score: 2 },
+          { text: "รอให้เพื่อนหายโกรธเอง แล้วค่อยคุยกันวันหลัง", score: 2 },
+          { text: "คิดว่าเพื่อนคิดมากไปเอง แค่นี้เอง", score: 1 }
+        ]
+      }
+    ];
+
+    // ==========================================
+    // 🎮 ตัวแปรสถานะเกม
+    // ==========================================
+    let playerName = "";
+    let playerAge = 0;
+    let playerEmail = "";
+    let currentQIndex = 0;
+    let userAnswers = [];
+    let scores = { awareness: 0, regulation: 0, empathy: 0, social: 0 };
+
+    // ตัวแปรสำหรับ Hand Tracking
+    let hoveredBox = -1;
+    let hoverStartTime = 0;
+    const HOVER_DURATION = 1500; // 1.5 วินาทีในการเลือกคำตอบ
+    let isTransitioning = false;
+    let cameraInstance = null;
+
+    // เริ่มต้นเกม
+    function startGame() {
+      playerName = document.getElementById("playerName").value.trim();
+      playerAge = document.getElementById("playerAge").value.trim();
+      playerEmail = document.getElementById("playerEmail").value.trim();
+
+      if (!playerName || !playerAge) {
+        Swal.fire("ข้อมูลไม่ครบ", "กรุณากรอกชื่อและอายุก่อนเริ่มเกมครับ", "warning");
+        return;
+      }
+
+      // อีเมลไม่บังคับ: ถ้าเว้นว่างให้ข้ามได้ แต่ถ้ากรอกต้องเป็นรูปแบบที่ถูกต้อง
+      if (playerEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(playerEmail)) {
+        Swal.fire("อีเมลไม่ถูกต้อง", "กรุณาตรวจสอบอีเมล หรือเว้นว่างไว้เพื่อข้ามขั้นตอนนี้", "warning");
+        return;
+      }
+
+      document.getElementById("setup-screen").classList.add("d-none");
+      document.getElementById("game-screen").classList.remove("d-none");
+
+      loadQuestion();
+      initWebcamAndMediaPipe();
+    }
+
+    // โหลดคำถามแต่ละข้อ
+    function loadQuestion() {
+      isTransitioning = false;
+      hoveredBox = -1;
+      hoverStartTime = 0;
+      resetBoxesUI();
+
+      const qData = questions[currentQIndex];
+      document.getElementById("question-counter").innerText = `ข้อที่ ${currentQIndex + 1} / ${questions.length}`;
+      document.getElementById("question-text").innerText = qData.q;
+
+      qData.choices.forEach((c, idx) => {
+        document.getElementById(`text-${idx}`).innerText = c.text;
+      });
+    }
+
+    function resetBoxesUI() {
+      for (let i = 0; i < 4; i++) {
+        document.getElementById(`box-${i}`).classList.remove("active");
+        document.getElementById(`prog-${i}`).style.width = "0%";
+      }
+    }
+
+    // บันทึกคำตอบและไปข้อถัดไป
+    function selectAnswer(choiceIndex) {
+      if (isTransitioning) return;
+      isTransitioning = true;
+
+      const qData = questions[currentQIndex];
+      const selectedChoice = qData.choices[choiceIndex];
+
+      // เก็บคะแนนแยกด้าน
+      scores[qData.category] += selectedChoice.score;
+      userAnswers.push({
+        question: qData.q,
+        answer: selectedChoice.text,
+        score: selectedChoice.score
+      });
+
+      // เสียงติ๊งเบาๆ ด้วย Web Audio API
+      playBeep();
+
+      currentQIndex++;
+      if (currentQIndex < questions.length) {
+        setTimeout(() => {
+          loadQuestion();
+        }, 400);
+      } else {
+        finishGame();
+      }
+    }
+
+    function playBeep() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(600, ctx.currentTime);
+        osc.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.12);
+      } catch (e) { }
+    }
+
+    // ==========================================
+    // 🖐️ ระบบตรวจจับมือ MediaPipe Hands
+    // ==========================================
+    function initWebcamAndMediaPipe() {
+      const videoElement = document.getElementById('webcam');
+      const canvasElement = document.getElementById('output_canvas');
+      const canvasCtx = canvasElement.getContext('2d');
+
+      const hands = new Hands({
+        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+      });
+
+      hands.setOptions({
+        maxNumHands: 1,
+        modelComplexity: 1,
+        minDetectionConfidence: 0.6,
+        minTrackingConfidence: 0.6
+      });
+
+      hands.onResults((results) => {
+        canvasCtx.save();
+        canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+        canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+
+        if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0 && !isTransitioning) {
+          const landmarks = results.multiHandLandmarks[0];
+
+          // วาดโครงกระดูกมือ
+          drawConnectors(canvasCtx, landmarks, HAND_CONNECTIONS, { color: '#00d2ff', lineWidth: 3 });
+          drawLandmarks(canvasCtx, landmarks, { color: '#00ff88', lineWidth: 2, radius: 4 });
+
+          // ใช้ปลายนิ้วชี้ (Index Finger Tip = จุดที่ 8) เป็นตัวชี้
+          const indexTip = landmarks[8];
+
+          // กลับด้านแกน X เพราะภาพถูก Mirror ด้วย CSS
+          const screenX = 1 - indexTip.x;
+          const screenY = indexTip.y;
+
+          // ตรวจสอบว่านิ้วอยู่ใน Quadrant ไหน (0: บนซ้าย, 1: บนขวา, 2: ล่างซ้าย, 3: ล่างขวา)
+          let currentBox = -1;
+          if (screenX < 0.5 && screenY < 0.5) currentBox = 0;
+          else if (screenX >= 0.5 && screenY < 0.5) currentBox = 1;
+          else if (screenX < 0.5 && screenY >= 0.5) currentBox = 2;
+          else if (screenX >= 0.5 && screenY >= 0.5) currentBox = 3;
+
+          handleHandHover(currentBox);
+        } else {
+          hoveredBox = -1;
+          resetBoxesUI();
+        }
+        canvasCtx.restore();
+      });
+
+      cameraInstance = new Camera(videoElement, {
+        onFrame: async () => {
+          await hands.send({ image: videoElement });
+        },
+        width: 800,
+        height: 500
+      });
+      cameraInstance.start();
+    }
+
+    function handleHandHover(boxIndex) {
+      if (boxIndex === -1) return;
+
+      if (hoveredBox !== boxIndex) {
+        hoveredBox = boxIndex;
+        hoverStartTime = Date.now();
+        resetBoxesUI();
+        document.getElementById(`box-${boxIndex}`).classList.add("active");
+      } else {
+        const elapsed = Date.now() - hoverStartTime;
+        const percent = Math.min((elapsed / HOVER_DURATION) * 100, 100);
+        document.getElementById(`prog-${boxIndex}`).style.width = `${percent}%`;
+
+        if (elapsed >= HOVER_DURATION) {
+          selectAnswer(boxIndex);
+        }
+      }
+    }
+
+    // ==========================================
+    // 🧠 จบเกม: ส่งวิเคราะห์ Groq AI & ลง Google Sheet
+    // ==========================================
+    async function finishGame() {
+      if (cameraInstance) cameraInstance.stop();
+
+      document.getElementById("game-screen").classList.add("d-none");
+      document.getElementById("result-screen").classList.remove("d-none");
+
+      const totalScore = scores.awareness + scores.regulation + scores.empathy + scores.social;
+      document.getElementById("player-summary").innerText = `น้อง ${playerName} (อายุ ${playerAge} ปี) — คะแนนรวม ${totalScore} / 40`;
+
+      document.getElementById("score-awareness").innerText = scores.awareness;
+      document.getElementById("score-regulation").innerText = scores.regulation;
+      document.getElementById("score-empathy").innerText = scores.empathy;
+      document.getElementById("score-social").innerText = scores.social;
+
+      // 1. เรียก Groq AI วิเคราะห์
+      const aiFeedback = await analyzeWithGroq(totalScore);
+      document.getElementById("ai-feedback-content").innerText = aiFeedback;
+
+      // 2. ส่งข้อมูลไปเก็บที่ Google Sheet
+      await saveToGoogleSheet(totalScore, aiFeedback);
+    }
+
+    async function analyzeWithGroq(totalScore) {
+      if (!GROQ_API_KEY || GROQ_API_KEY.includes("YOUR_GROQ")) {
+        return "⚠️ ยังไม่ได้ตั้งค่า GROQ_API_KEY ในโค้ด (กรุณาใส่ Key เพื่อเปิดใช้งาน AI วิเคราะห์ผล)";
+      }
+
+      const prompt = `
+คุณคือพี่แนะแนวและนักจิตวิทยาวัยรุ่นที่ใจดี เข้าใจเด็กมัธยมต้น (อายุ ${playerAge} ปี)
+ข้อมูลนักเรียน: ชื่อ ${playerName}, อายุ ${playerAge} ปี
+คะแนน EQ รายด้าน (เต็มด้านละ 10 คะแนน):
+- การเข้าใจตนเอง (Self-Awareness): ${scores.awareness}/10
+- การควบคุมอารมณ์ (Self-Regulation): ${scores.regulation}/10
+- การเข้าใจและเห็นใจผู้อื่น (Empathy): ${scores.empathy}/10
+- ทักษะทางสังคม (Social Skills): ${scores.social}/10
+คะแนนรวม: ${totalScore}/40
+
+คำตอบที่นักเรียนเลือกในสถานการณ์ต่างๆ:
+${userAnswers.map((a, i) => `${i + 1}. ${a.question} -> ตอบ: "${a.answer}"`).join("\n")}
+
+จงวิเคราะห์ผลให้น้องอ่านด้วยภาษาที่เป็นกันเอง อบอุ่น ไม่ตัดสิน (ใช้คำแทนตัวว่า "พี่" และเรียกน้องว่า "น้อง${playerName}") โดยแบ่งเป็น 3 หัวข้อสั้นๆ กระชับ อ่านง่าย:
+1. 🌟 จุดเด่นของน้องที่ดีอยู่แล้ว (ชื่นชมจากคะแนนด้านที่สูงหรือคำตอบที่ดี)
+2. 🛠️ จุดที่ควรพัฒนาเพิ่มเติม (ชี้ให้เห็นอย่างนุ่มนวลจากด้านที่คะแนนน้อย)
+3. 💡 ทริคปรับใช้ในชีวิตประจำวัน (แนะนำวิธีฝึก 2-3 ข้อที่ทำได้จริงในโรงเรียนหรือกับเพื่อน)
+`;
+
+      try {
+        const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${GROQ_API_KEY}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            model: "openai/gpt-oss-120b",
+            messages: [{ role: "user", content: prompt }],
+            temperature: 0.7,
+            reasoning_effort: "low",        // ลดเวลา/โทเคนที่ใช้คิด
+            max_completion_tokens: 3000     // เผื่อโทเคน reasoning + คำตอบ
+          })
+        });
+
+        const data = await response.json();
+        if (!response.ok || data.error) {
+          throw new Error(data.error?.message || ("HTTP " + response.status));
+        }
+        const text = data.choices?.[0]?.message?.content?.trim();
+        if (!text) throw new Error("Empty response from model");
+        return text;
+      } catch (error) {
+        console.error("Groq Error:", error);
+        return "ขออภัย ระบบ AI ขัดข้องชั่วคราว แต่คะแนนของน้องถูกบันทึกเรียบร้อยแล้ว!";
+      }
+    }
+
+    async function saveToGoogleSheet(totalScore, aiFeedback) {
+      const statusBadge = document.getElementById("save-status");
+
+      if (!GOOGLE_SCRIPT_URL || GOOGLE_SCRIPT_URL.includes("YOUR_GOOGLE")) {
+        statusBadge.className = "badge bg-warning text-dark";
+        statusBadge.innerText = "⚠️ ยังไม่ได้ใส่ Google Script URL";
+        return;
+      }
+
+      const payload = {
+        name: playerName,
+        age: playerAge,
+        email: playerEmail,
+        totalScore: totalScore,
+        scores: scores,
+        aiFeedback: aiFeedback,
+        answers: userAnswers
+      };
+
+      
+      try {
+          await fetch(GOOGLE_SCRIPT_URL, {
+              method: "POST",
+              mode: "no-cors",
+              headers: {
+                  "Content-Type": "text/plain;charset=utf-8"
+              },
+              body: JSON.stringify(payload)
+          });
+          statusBadge.className = "badge bg-success";
+          statusBadge.innerText = playerEmail
+              ? "✅ ส่งข้อมูลไปยังระบบแล้ว กำลังดำเนินการส่งอีเมล"
+              : "✅ ส่งข้อมูลไปยัง Google Sheets แล้ว";
+      } catch (error) {
+          console.error("Sheet Error:", error);
+          statusBadge.className = "badge bg-danger";
+          statusBadge.innerText = "❌ ส่งข้อมูลไม่สำเร็จ";
+      }
+
+    }
+  </script>
+
+</body>
+
+</html>
